@@ -67,35 +67,6 @@ describe("mergeEngineEdges", () => {
     ])
   })
 
-  it("preserves editorModelUrl from matching current edge", () => {
-    const current: Edge[] = [
-      makeEngineEdge("e1", "A", "B", null, null, {
-        editorModelUrl: "http://localhost:8000/model",
-      }),
-    ]
-    const fresh = [makeEngineEdge("e1", "A", "B")]
-    const result = mergeEngineEdges(current, fresh)
-
-    expect((result[0].data as Record<string, unknown>).editorModelUrl).toBe(
-      "http://localhost:8000/model",
-    )
-  })
-
-  it("preserves both waypointIds and editorModelUrl", () => {
-    const current: Edge[] = [
-      makeEngineEdge("e1", "A", "B", "out", "in", {
-        waypointIds: ["$wp:1"],
-        editorModelUrl: "http://test/model",
-      }),
-    ]
-    const fresh = [makeEngineEdge("e1", "A", "B", "out", "in")]
-    const result = mergeEngineEdges(current, fresh)
-
-    const data = result[0].data as Record<string, unknown>
-    expect(data.waypointIds).toEqual(["$wp:1"])
-    expect(data.editorModelUrl).toBe("http://test/model")
-  })
-
   it("does not inject waypointIds when current edge has none", () => {
     const current: Edge[] = [makeEngineEdge("e1", "A", "B")]
     const fresh = [makeEngineEdge("e1", "A", "B")]

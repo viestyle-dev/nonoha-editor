@@ -1,11 +1,6 @@
 import { Edge } from "@xyflow/react"
 import type { BasicEdge } from "@/src/types/edge-types"
 
-/** Data fields preserved from existing edges during merge. */
-type PreservedData = {
-  waypointIds?: string[]
-  editorModelUrl?: string
-}
 
 /** Canonical key for matching edges by connection endpoints. */
 function edgeConnectionKey(edge: Edge): string {
@@ -23,7 +18,7 @@ function isEditorEdge(edge: Edge): boolean {
 
 /**
  * Merges fresh engine edges with current edges, preserving editor-only
- * edge data (waypointIds, editorModelUrl) that would otherwise be lost.
+ * edge data (waypointIds) that would otherwise be lost.
  *
  * - Engine edges: use fresh data, but carry over preserved fields from
  *   any matching existing edge.
@@ -34,31 +29,19 @@ export function mergeEngineEdges(
   currentEdges: Edge[],
   freshEngineEdges: BasicEdge[],
 ): Edge[] {
-  // Build lookup of preserved data from current edges
-  const preservedLookup = new Map<string, PreservedData>()
+  // Build lookup of waypoints from current edges
+  const waypointsLookup = new Map<string, string[]>()
   for (const edge of currentEdges) {
-    const data = edge.data as Record<string, unknown> | undefined
-    const waypointIds = data?.waypointIds as string[] | undefined
-    const editorModelUrl = data?.editorModelUrl as string | undefined
-    if (waypointIds || editorModelUrl) {
-      preservedLookup.set(edgeConnectionKey(edge), { waypointIds, editorModelUrl })
-    }
+    const waypointIds = (edge.data as Record<string, unknown> | undefined)?.waypointIds as string[] | undefined
+    if (waypointIds) waypointsLookup.set(edgeConnectionKey(edge), waypointIds)
   }
 
   const freshIds = new Set(freshEngineEdges.map(e => e.id))
 
-  // Merge preserved data into fresh engine edges
+  // Merge waypoints into fresh engine edges
   const mergedEngineEdges: Edge[] = freshEngineEdges.map(fresh => {
-    const preserved = preservedLookup.get(edgeConnectionKey(fresh))
-    if (!preserved) return fresh
-    return {
-      ...fresh,
-      data: {
-        ...fresh.data,
-        ...(preserved.waypointIds && { waypointIds: preserved.waypointIds }),
-        ...(preserved.editorModelUrl && { editorModelUrl: preserved.editorModelUrl }),
-      },
-    }
+    const waypointIds = waypointsLookup.get(edgeConnectionKey(fresh))
+    return waypointIds ? { ...fresh, data: { ...fresh.data, waypointIds } } : fresh
   })
 
   // Keep editor edges that are not replaced by engine edges

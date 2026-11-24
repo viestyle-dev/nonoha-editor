@@ -131,7 +131,6 @@ function makeOutputPortNode(name: string): Node {
 
 function makeMockEditorModelUpdater() {
   return {
-    editorModelUrl: "http://test/editor-model",
     updateNodePosition: vi.fn(),
     updateNodeSize: vi.fn(),
     addEditorNode: vi.fn(),
@@ -144,6 +143,8 @@ function makeMockEditorModelUpdater() {
     getNodeData: vi.fn(),
     patchNodeData: vi.fn(),
     replaceNodeData: vi.fn(),
+    request: vi.fn(),
+    writable: true,
   }
 }
 
@@ -157,8 +158,6 @@ const noopSnackbar = vi.fn()
 
 beforeEach(() => {
   vi.clearAllMocks()
-  // Stub global fetch (cleanupWaypointsFromEdgesBatch PUTs via direct fetch).
-  globalThis.fetch = vi.fn().mockResolvedValue({ ok: true }) as unknown as typeof fetch
 })
 
 // ---------------------------------------------------------------------------
@@ -519,10 +518,10 @@ describe("cleanupWaypointsFromEdgesBatch", () => {
     const setEdges = vi.fn((updater: (prev: Edge[]) => Edge[]) => updater([edge]))
     cleanupWaypointsFromEdgesBatch(new Set([wp]), setEdges, editorModelUpdater)
     expect(editorModelUpdater.removeEditorEdge).toHaveBeenCalledWith("A:out-B:in")
-    expect(globalThis.fetch).not.toHaveBeenCalled()
+    expect(editorModelUpdater.addEditorEdge).not.toHaveBeenCalled()
   })
 
-  it("PUTs updated waypoints if some remain", () => {
+  it("stores the edge with the waypoints that remain", () => {
     const wp1 = "$wp:1"
     const wp2 = "$wp:2"
     const edge = makeEngineEdge("A.out-B.in", "A", "B", "out", "in", {
@@ -532,14 +531,11 @@ describe("cleanupWaypointsFromEdgesBatch", () => {
     const setEdges = vi.fn((updater: (prev: Edge[]) => Edge[]) => updater([edge]))
     cleanupWaypointsFromEdgesBatch(new Set([wp1]), setEdges, editorModelUpdater)
     expect(editorModelUpdater.removeEditorEdge).not.toHaveBeenCalled()
-    expect(globalThis.fetch).toHaveBeenCalledTimes(1)
-    const call = (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0]
-    expect(call[0]).toContain("editor_edges.A:out-B:in")
-    expect(call[1].method).toBe("PUT")
-    expect(JSON.parse(call[1].body).waypoints).toEqual([wp2])
+    expect(editorModelUpdater.addEditorEdge).toHaveBeenCalledTimes(1)
+    expect(editorModelUpdater.addEditorEdge).toHaveBeenCalledWith("A:out-B:in", "A", "out", "B", "in", [wp2])
   })
 
-  it("PUTs (does not delete) for editor edges even when waypoints empty", () => {
+  it("stores (does not delete) an editor edge even when no waypoint remains", () => {
     const wp = "$wp:1"
     const edge = makeEditorEdge(
       "$editor:T:t-$input:i",
@@ -554,7 +550,7 @@ describe("cleanupWaypointsFromEdgesBatch", () => {
     cleanupWaypointsFromEdgesBatch(new Set([wp]), setEdges, editorModelUpdater)
     // Editor edge needs to keep its editor_edges entry even with no waypoints.
     expect(editorModelUpdater.removeEditorEdge).not.toHaveBeenCalled()
-    expect(globalThis.fetch).toHaveBeenCalledTimes(1)
+    expect(editorModelUpdater.addEditorEdge).toHaveBeenCalledTimes(1)
   })
 
   it("does not touch edges that don't reference any deleted waypoint", () => {
@@ -566,7 +562,7 @@ describe("cleanupWaypointsFromEdgesBatch", () => {
     const setEdges = vi.fn((updater: (prev: Edge[]) => Edge[]) => updater([unrelated]))
     cleanupWaypointsFromEdgesBatch(new Set([wp]), setEdges, editorModelUpdater)
     expect(editorModelUpdater.removeEditorEdge).not.toHaveBeenCalled()
-    expect(globalThis.fetch).not.toHaveBeenCalled()
+    expect(editorModelUpdater.addEditorEdge).not.toHaveBeenCalled()
   })
 
   it("is no-op for empty deletedWaypointIds", () => {
@@ -574,7 +570,7 @@ describe("cleanupWaypointsFromEdgesBatch", () => {
     const setEdges = vi.fn()
     cleanupWaypointsFromEdgesBatch(new Set(), setEdges, editorModelUpdater)
     expect(setEdges).not.toHaveBeenCalled()
-    expect(globalThis.fetch).not.toHaveBeenCalled()
+    expect(editorModelUpdater.addEditorEdge).not.toHaveBeenCalled()
     expect(editorModelUpdater.removeEditorEdge).not.toHaveBeenCalled()
   })
 })

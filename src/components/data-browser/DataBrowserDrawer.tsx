@@ -5,7 +5,7 @@ import CloseIcon from "@mui/icons-material/Close"
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { css } from "@emotion/react"
 import { enqueueSnackbar } from "notistack"
-import { DataClient, graphDataClient } from "nonoha-client-js"
+import { DataClient, dataFileUrl, graphDataClient } from "nonoha-client-js"
 import { useThemeStore } from "@/src/stores/theme-store"
 import { MAX_PREVIEW_SIZE } from "@/src/api/data-api"
 import type {
@@ -174,11 +174,32 @@ export const DataBrowserDrawer = memo((props: DataBrowserDrawerProps) => {
     [sortField],
   )
 
+  /**
+   * Open a data file in a new tab. The tab opens now (inside the click, or a
+   * browser blocks it) and goes to the file's address when it is known: a
+   * link the engine signs when this editor has a token (a new tab cannot
+   * send one).
+   */
+  const openDataFile = useCallback(
+    (filePath: string) => {
+      if (!engineGatewayUrl) return
+      const tab = window.open("", "_blank")
+      dataFileUrl(engineGatewayUrl, graphName, filePath)
+        .then(url => {
+          if (tab) tab.location.href = url
+        })
+        .catch(error => {
+          tab?.close()
+          enqueueSnackbar(`Cannot open the file: ${error}`, { variant: "error" })
+        })
+    },
+    [engineGatewayUrl, graphName],
+  )
+
   const handleDownload = useCallback(() => {
-    if (!selectedFile || !engineGatewayUrl) return
-    const url = `http://${engineGatewayUrl}${selectedFile.meta.download_url}`
-    window.open(url, "_blank")
-  }, [selectedFile, engineGatewayUrl])
+    if (!selectedFile) return
+    openDataFile([...pathSegments, selectedFile.meta.name].join("/"))
+  }, [selectedFile, pathSegments, openDataFile])
 
   const handlePreview = useCallback(async () => {
     if (!selectedFile || !dataClient) return
@@ -417,15 +438,10 @@ export const DataBrowserDrawer = memo((props: DataBrowserDrawerProps) => {
   // -- Download from context menu --
   const handleEntryDownload = useCallback(
     (entry: DataEntry) => {
-      if (!engineGatewayUrl || entry.type !== "file") return
-      const filePath = [...pathSegments, entry.name].join("/")
-      const url = `http://${engineGatewayUrl}/node-flow/graphs/${encodeURIComponent(graphName)}/data/${filePath
-        .split("/")
-        .map(encodeURIComponent)
-        .join("/")}?raw`
-      window.open(url, "_blank")
+      if (entry.type !== "file") return
+      openDataFile([...pathSegments, entry.name].join("/"))
     },
-    [engineGatewayUrl, graphName, pathSegments],
+    [pathSegments, openDataFile],
   )
 
   const handleDragMouseMove = useCallback((e: MouseEvent) => {

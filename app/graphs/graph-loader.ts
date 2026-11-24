@@ -1,8 +1,5 @@
 import { Node, Edge } from "@xyflow/react"
-import {
-  GraphEndpoint,
-  makeGraphEndpoint,
-} from "nonoha-client-js"
+import { engineFetch, GraphEndpoint, makeGraphEndpoint } from "nonoha-client-js"
 import {
   makeEditorModelUpdater,
   type EditorModelUpdater,
@@ -28,11 +25,19 @@ export type ProgressCallback = (
   message?: string
 ) => void
 
+/** What a view of a graph may change. */
+export type GraphView = {
+  /** The engine graph is not edited: its nodes are not loaded, only its ports. */
+  graphEditDisabled: boolean
+  /** The layout (editor nodes, their edges and places) is not written: what moves stays in this view. */
+  layoutReadOnly: boolean
+}
+
 export const buildGraph = async (
   engineGatewayUrl: string,
   graphName: string,
   nodeRegistry: NodeRegistry,
-  graphEditDisabled = false,
+  { graphEditDisabled, layoutReadOnly }: GraphView,
   onProgress?: ProgressCallback,
 ): Promise<
   | {
@@ -48,7 +53,7 @@ export const buildGraph = async (
   }
 
   const graphEndpoint = makeGraphEndpoint(engineGatewayUrl, graphName)
-  const editorModelUpdater = makeEditorModelUpdater(engineGatewayUrl, graphName)
+  const editorModelUpdater = makeEditorModelUpdater(engineGatewayUrl, graphName, !layoutReadOnly)
 
   graphEndpoint.addClosedCallback((wasClean) => {
     // 意図的な切断（wasClean=true）の場合は通知しない
@@ -71,8 +76,7 @@ export const buildGraph = async (
     let step = 0
 
     const nodeNames: string[] = await (
-      await fetch(
-        `http://${engineGatewayUrl}/node-flow/graphs/${graphName}/nodes`
+      await engineFetch(engineGatewayUrl, `/node-flow/graphs/${graphName}/nodes`
       )
     ).json()
 
@@ -97,8 +101,7 @@ export const buildGraph = async (
         drawAs?: Record<string, DrawAs>
       }
     } = await (
-      await fetch(
-        `http://${engineGatewayUrl}/node-flow/graphs/${graphName}/editors/nonoha-editor/models/settings?query=nodes`
+      await engineFetch(engineGatewayUrl, `/node-flow/graphs/${graphName}/editors/nonoha-editor/models/settings?query=nodes`
       )
     ).json()
     step++
@@ -107,10 +110,13 @@ export const buildGraph = async (
     const graphProperties: {
       [key: string]: string | number | boolean
     } = await (
-      await fetch(
-        `http://${engineGatewayUrl}/node-flow/graphs/${graphName}/properties`
+      await engineFetch(engineGatewayUrl, `/node-flow/graphs/${graphName}/properties`
       )
     ).json()
+    // Whether only clients of the level "full" see inside it (shown to those who may change it)
+    const graphHidden = graphEditDisabled
+      ? false
+      : Boolean((await (await engineFetch(engineGatewayUrl, `/node-flow/graphs/${graphName}/definition`)).json()).definition?.hidden)
     step++
     onProgress?.(step, totalSteps, "Loading nodes...")
 
@@ -130,6 +136,7 @@ export const buildGraph = async (
         editorModelUpdater,
         graphEditDisabled,
         graphProperties,
+        graphHidden,
         graphEndpoint: graphEndpoint,
       },
       zIndex: -1,
@@ -142,8 +149,7 @@ export const buildGraph = async (
       : await nodeNames.reduce(async (promise, name, index) => {
           const arr = await promise
           const nodeData = await (
-            await fetch(
-              `http://${engineGatewayUrl}/node-flow/graphs/${graphName}/nodes/${name}`
+            await engineFetch(engineGatewayUrl, `/node-flow/graphs/${graphName}/nodes/${name}`
             )
           ).json()
           step++
@@ -177,8 +183,7 @@ export const buildGraph = async (
         type: string
       }[]
     }[] = await (
-      await fetch(
-        `http://${engineGatewayUrl}/node-flow/graphs/${graphName}/inputs`
+      await engineFetch(engineGatewayUrl, `/node-flow/graphs/${graphName}/inputs`
       )
     ).json()
     step++
@@ -201,8 +206,7 @@ export const buildGraph = async (
       name: string
       type: string
     }[] = await (
-      await fetch(
-        `http://${engineGatewayUrl}/node-flow/graphs/${graphName}/outputs`
+      await engineFetch(engineGatewayUrl, `/node-flow/graphs/${graphName}/outputs`
       )
     ).json()
     step++
@@ -270,7 +274,6 @@ export const buildGraph = async (
     graphEndpoint.connect()
 
     // Merge editor edge waypoint IDs into engine edges, deduplicate
-    const url = editorModelUpdater.editorModelUrl
 
     // Build lookup: connection key → waypointIds from editor edges
     const editorWaypointLookup = new Map<string, string[]>()
@@ -281,14 +284,12 @@ export const buildGraph = async (
       }
     }
 
-    // Merge waypointIds into engine edges, attach editorModelUrl
+    // Merge waypointIds into engine edges
     const mergedEdges: BasicEdge[] = edges.map(edge => {
       const key = `${edge.source}|${edge.sourceHandle ?? ""}|${edge.target}|${edge.targetHandle ?? ""}`
       const wpIds = editorWaypointLookup.get(key)
-      const data = edge.data!
-      data.editorModelUrl = url
       if (wpIds) {
-        data.waypointIds = wpIds
+        edge.data!.waypointIds = wpIds
         editorWaypointLookup.delete(key)
       }
       return edge
@@ -301,8 +302,6 @@ export const buildGraph = async (
     for (const ee of editorEdges) {
       const key = `${ee.source}|${ee.sourceHandle ?? ""}|${ee.target}|${ee.targetHandle ?? ""}`
       if (!engineEdgeKeys.has(key)) {
-        const data = ee.data!
-        data.editorModelUrl = url
         mergedEdges.push(ee)
       }
     }
@@ -319,16 +318,14 @@ export const buildGraph = async (
     for (const edge of allEdges) for (const id of edge.data?.waypointIds ?? []) passed.add(id)
     const shownWaypoints = graphEditDisabled ? waypointNodes.filter(waypoint => passed.has(waypoint.id)) : waypointNodes
 
+    const shownNodes = [graphNode, ...nodes, ...inputNodes, ...outputNodes, ...editorNodes, ...shownWaypoints]
+    // A layout that is not written is not changed in the view either: nothing
+    // moves or connects, and nothing is selected (a selection offers delete)
     return {
-      nodes: [
-        graphNode,
-        ...nodes,
-        ...inputNodes,
-        ...outputNodes,
-        ...editorNodes,
-        ...shownWaypoints,
-      ],
-      edges: allEdges,
+      nodes: layoutReadOnly
+        ? shownNodes.map(node => ({ ...node, draggable: false, connectable: false, selectable: false }))
+        : shownNodes,
+      edges: layoutReadOnly ? allEdges.map(edge => ({ ...edge, selectable: false })) : allEdges,
       graphEndpoint,
       editorModelUpdater,
     }
@@ -352,8 +349,7 @@ export const refreshGraph = async (
 ) => {
   // 1. Get node names
   const nodeNames: string[] = await (
-    await fetch(
-      `http://${engineGatewayUrl}/node-flow/graphs/${encodeURIComponent(graphName)}/nodes`
+    await engineFetch(engineGatewayUrl, `/node-flow/graphs/${encodeURIComponent(graphName)}/nodes`
     )
   ).json()
 
@@ -365,8 +361,7 @@ export const refreshGraph = async (
     const name = nodeNames[i]
     onProgress?.(i + 1, totalSteps, `Refreshing nodes... (${i + 1}/${nodeNames.length})`)
     nodeDataMap[name] = await (
-      await fetch(
-        `http://${engineGatewayUrl}/node-flow/graphs/${encodeURIComponent(graphName)}/nodes/${encodeURIComponent(name)}`
+      await engineFetch(engineGatewayUrl, `/node-flow/graphs/${encodeURIComponent(graphName)}/nodes/${encodeURIComponent(name)}`
       )
     ).json()
   }
@@ -391,6 +386,6 @@ export const refreshGraph = async (
     })
   )
 
-  // 5. Replace engine edges, keep editor edges — preserve waypointIds + editorModelUrl
+  // 5. Replace engine edges, keep editor edges — preserve waypointIds
   setEdges(currentEdges => mergeEngineEdges(currentEdges, freshEdges))
 }

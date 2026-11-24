@@ -21,7 +21,7 @@ import { Close } from "@mui/icons-material"
 import { css } from "@emotion/react"
 import { Node, useReactFlow } from "@xyflow/react"
 import { snapPoint } from "@/src/lib/graph/grid"
-import { GraphEndpoint } from "nonoha-client-js"
+import { engineFetch, GraphEndpoint } from "nonoha-client-js"
 import { enqueueSnackbar } from "notistack"
 import {
   getEngineNodeUIType,
@@ -111,8 +111,7 @@ export function PortAddDialog({
     if (!graphEndpoint) return
 
     const endpoint = portType === "input" ? "inputs" : "outputs"
-    const response = await fetch(
-      `http://${graphEndpoint.engineGatewayUrl}/node-flow/graphs/${encodeURIComponent(graphEndpoint.graphName)}/${endpoint}`,
+    const response = await engineFetch(graphEndpoint.engineGatewayUrl, `/node-flow/graphs/${encodeURIComponent(graphEndpoint.graphName)}/${endpoint}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -434,8 +433,8 @@ export function NodeAddDialog({
 
       if (entry.source === "engine" && entry.catalogEntry) {
         try {
-          const response = await fetch(
-            `http://${graphEndpoint?.engineGatewayUrl}/node-flow/graphs/${graphEndpoint?.graphName}/nodes`,
+          if (!graphEndpoint) throw new Error("the graph has no engine")
+          const response = await engineFetch(graphEndpoint.engineGatewayUrl, `/node-flow/graphs/${graphEndpoint.graphName}/nodes`,
             {
               method: "POST",
               headers: { "Content-Type": "application/json" },

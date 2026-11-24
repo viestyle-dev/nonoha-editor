@@ -217,12 +217,11 @@ export const ValuesInputNode = memo((props: NodeProps<ValuesInputNode>) => {
 
   const saveInputValuesText = async (newInputValuesText: string) => {
     updateNodeData({ inputValuesText: newInputValuesText })
-    const editorModelUrl = editorModelUpdater.editorModelUrl
     const nodeId = props.id
 
     try {
-      const response = await fetch(
-        `${editorModelUrl}?query=nodes.${nodeId}.data`,
+      const response = await editorModelUpdater.request(
+        `nodes.${nodeId}.data`,
         {
           method: "PATCH",
           headers: {

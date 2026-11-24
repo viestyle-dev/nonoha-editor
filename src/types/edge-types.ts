@@ -10,5 +10,4 @@ export type BasicEdge = Edge<{
   valid?: boolean
   waypointIds?: string[]
   highlighted?: boolean
-  editorModelUrl?: string
 }>

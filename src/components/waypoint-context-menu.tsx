@@ -37,7 +37,6 @@ export function WaypointContextMenu({
 }: WaypointContextMenuProps) {
   const { getEdges, setEdges, setNodes } = useReactFlow()
   const [{ editorModelUpdater }] = useGraphSessionStore()
-  const editorModelUrl = editorModelUpdater?.editorModelUrl
 
   const passingEdges = useMemo((): PassingEdge[] => {
     return getEdges()
@@ -118,17 +117,7 @@ export function WaypointContextMenu({
       // Engine edge with no waypoints — remove redundant editor_edges entry
       editorModelUpdater.removeEditorEdge(pe.editorEdgeId)
     } else {
-      fetch(`${editorModelUrl}?query=editor_edges.${pe.editorEdgeId}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          source: pe.source,
-          sourceHandle: pe.sourceHandle,
-          target: pe.target,
-          targetHandle: pe.targetHandle,
-          waypoints: newWpIds,
-        }),
-      })
+      editorModelUpdater.addEditorEdge(pe.editorEdgeId, pe.source, pe.sourceHandle, pe.target, pe.targetHandle, newWpIds)
     }
 
     onClose()

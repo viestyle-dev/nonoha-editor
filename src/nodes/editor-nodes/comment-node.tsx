@@ -66,11 +66,10 @@ export const CommentNode = memo((props: NodeProps<CommentNode>) => {
 
     // Then sync with API
     const nodeId = props.id
-    const editorModelUrl = editorModelUpdater.editorModelUrl
 
     try {
-      const response = await fetch(
-        `${editorModelUrl}?query=nodes.${nodeId}.data`,
+      const response = await editorModelUpdater.request(
+        `nodes.${nodeId}.data`,
         {
           method: "PATCH",
           headers: {
