@@ -15,7 +15,8 @@ export interface DataEntryContextMenuProps {
   entry: DataEntry | null
   onClose: () => void
   onDownload: (entry: DataEntry) => void
-  onDelete: (entry: DataEntry) => void
+  /** Absent: the data may not be changed here (the access level), and Delete is not offered. */
+  onDelete?: (entry: DataEntry) => void
 }
 
 export const DataEntryContextMenu = memo(
@@ -44,20 +45,22 @@ export const DataEntryContextMenu = memo(
                 <ListItemText primary="Download" />
               </ListItemButton>
             )}
-            <ListItemButton
-              onClick={() => {
-                onDelete(entry)
-                onClose()
-              }}
-            >
-              <ListItemIcon sx={{ minWidth: 32 }}>
-                <DeleteIcon fontSize="small" color="error" />
-              </ListItemIcon>
-              <ListItemText
-                primary="Delete"
-                primaryTypographyProps={{ color: "error" }}
-              />
-            </ListItemButton>
+            {onDelete && (
+              <ListItemButton
+                onClick={() => {
+                  onDelete(entry)
+                  onClose()
+                }}
+              >
+                <ListItemIcon sx={{ minWidth: 32 }}>
+                  <DeleteIcon fontSize="small" color="error" />
+                </ListItemIcon>
+                <ListItemText
+                  primary="Delete"
+                  primaryTypographyProps={{ color: "error" }}
+                />
+              </ListItemButton>
+            )}
           </List>
         )}
       </Popover>

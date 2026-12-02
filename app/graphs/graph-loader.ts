@@ -31,13 +31,15 @@ export type GraphView = {
   graphEditDisabled: boolean
   /** The layout (editor nodes, their edges and places) is not written: what moves stays in this view. */
   layoutReadOnly: boolean
+  /** The graph's properties are shown, not changed (below the access level use). */
+  settingsReadOnly: boolean
 }
 
 export const buildGraph = async (
   engineGatewayUrl: string,
   graphName: string,
   nodeRegistry: NodeRegistry,
-  { graphEditDisabled, layoutReadOnly }: GraphView,
+  { graphEditDisabled, layoutReadOnly, settingsReadOnly }: GraphView,
   onProgress?: ProgressCallback,
 ): Promise<
   | {
@@ -135,6 +137,7 @@ export const buildGraph = async (
         label: graphName,
         editorModelUpdater,
         graphEditDisabled,
+        settingsReadOnly,
         graphProperties,
         graphHidden,
         graphEndpoint: graphEndpoint,

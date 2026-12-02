@@ -21,10 +21,12 @@ type PopupTextFieldProps = {
   value: string
   onChange: (value: string) => void
   dialogTitle?: string
+  /** Shown, not edited (no wider editor either) */
+  readOnly?: boolean
 }
 
 export const PopupTextField = (props: PopupTextFieldProps) => {
-  const { value, onChange, dialogTitle = "Editing" } = props
+  const { value, onChange, dialogTitle = "Editing", readOnly = false } = props
 
   const [focused, setFocused] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -62,6 +64,7 @@ export const PopupTextField = (props: PopupTextFieldProps) => {
               },
             },
             htmlInput: {
+              readOnly,
               style: {
                 // One row high (grid.ts): the field fills its property row
                 height: ROW,
@@ -71,7 +74,7 @@ export const PopupTextField = (props: PopupTextFieldProps) => {
           }}
           autoComplete="off"
         />
-        {focused && (
+        {focused && !readOnly && (
           <IconButton
             size="small"
             onClick={handleOpenDialog}
@@ -139,6 +142,8 @@ type NodePropertyInputFieldProps = {
   description?: string
   valueObject: { value: string | number | boolean }
   onChange: (value: string | number | boolean) => void
+  /** Shown, not edited */
+  readOnly?: boolean
 }
 
 export const NodePropertyInputField = memo(
@@ -174,6 +179,7 @@ export const NodePropertyInputField = memo(
         {valueType === "boolean" ? (
           <Checkbox
             checked={value as boolean}
+            disabled={props.readOnly}
             onChange={e => {
               props.onChange(e.target.checked)
               setValue(e.target.checked)
@@ -193,6 +199,7 @@ export const NodePropertyInputField = memo(
           >
             <PopupTextField
               value={value as string}
+              readOnly={props.readOnly}
               onChange={value => {
                 props.onChange(value)
                 setValue(value)

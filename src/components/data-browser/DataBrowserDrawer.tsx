@@ -39,10 +39,12 @@ export interface DataBrowserDrawerProps {
   onClose: () => void
   engineGatewayUrl: string | undefined
   graphName: string
+  /** The data may be read, not changed (below the access level use): no upload, new folder or delete. */
+  readOnly: boolean
 }
 
 export const DataBrowserDrawer = memo((props: DataBrowserDrawerProps) => {
-  const { open, onClose, engineGatewayUrl, graphName } = props
+  const { open, onClose, engineGatewayUrl, graphName, readOnly } = props
   const [{ colors }] = useThemeStore()
 
   const dataClient = useMemo(() => {
@@ -582,7 +584,7 @@ export const DataBrowserDrawer = memo((props: DataBrowserDrawerProps) => {
         <Divider />
 
         {/* Content */}
-        <DataDropZone onDrop={handleDrop} disabled={!!selectedFile}>
+        <DataDropZone onDrop={handleDrop} disabled={!!selectedFile || readOnly}>
           <div
             css={css({
               flexGrow: 1,
@@ -611,10 +613,10 @@ export const DataBrowserDrawer = memo((props: DataBrowserDrawerProps) => {
                 onDirectoryClick={handleDirectoryClick}
                 onFileClick={handleFileClick}
                 onRefresh={handleDirectoryRefresh}
-                onUploadClick={handleUploadClick}
-                onNewFolderClick={() => setNewFolderOpen(true)}
+                onUploadClick={readOnly ? undefined : handleUploadClick}
+                onNewFolderClick={readOnly ? undefined : () => setNewFolderOpen(true)}
                 onDownload={handleEntryDownload}
-                onDelete={handleDeleteRequest}
+                onDelete={readOnly ? undefined : handleDeleteRequest}
                 loading={loading}
               />
             )}

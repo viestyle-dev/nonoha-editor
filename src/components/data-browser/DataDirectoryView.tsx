@@ -37,10 +37,11 @@ export interface DataDirectoryViewProps {
   onDirectoryClick: (name: string) => void
   onFileClick: (name: string) => void
   onRefresh: () => void
-  onUploadClick: () => void
-  onNewFolderClick: () => void
+  /** The three below are absent when the data may not be changed here (the access level): no control is shown. */
+  onUploadClick?: () => void
+  onNewFolderClick?: () => void
   onDownload: (entry: DataEntry) => void
-  onDelete: (entry: DataEntry) => void
+  onDelete?: (entry: DataEntry) => void
   loading: boolean
 }
 
@@ -127,22 +128,26 @@ export const DataDirectoryView = memo((props: DataDirectoryViewProps) => {
           gap: 4,
         })}
       >
-        <Button
-          size="small"
-          startIcon={<FileUploadIcon css={css({ fontSize: 16 })} />}
-          onClick={onUploadClick}
-          css={css({ fontSize: 12, textTransform: "none" })}
-        >
-          Upload
-        </Button>
-        <Button
-          size="small"
-          startIcon={<CreateNewFolderIcon css={css({ fontSize: 16 })} />}
-          onClick={onNewFolderClick}
-          css={css({ fontSize: 12, textTransform: "none" })}
-        >
-          New Folder
-        </Button>
+        {onUploadClick && (
+          <Button
+            size="small"
+            startIcon={<FileUploadIcon css={css({ fontSize: 16 })} />}
+            onClick={onUploadClick}
+            css={css({ fontSize: 12, textTransform: "none" })}
+          >
+            Upload
+          </Button>
+        )}
+        {onNewFolderClick && (
+          <Button
+            size="small"
+            startIcon={<CreateNewFolderIcon css={css({ fontSize: 16 })} />}
+            onClick={onNewFolderClick}
+            css={css({ fontSize: 12, textTransform: "none" })}
+          >
+            New Folder
+          </Button>
+        )}
         <div css={css({ flexGrow: 1 })} />
         <IconButton
           size="small"

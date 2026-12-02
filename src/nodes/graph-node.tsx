@@ -22,6 +22,8 @@ export type GraphNode = Node<{
   label: string
   editorModelUpdater: EditorModelUpdater
   graphEditDisabled: boolean
+  /** The properties are shown, not changed (below the access level use) */
+  settingsReadOnly: boolean
   graphProperties: {
     [key: string]: string | number | boolean
   }
@@ -34,6 +36,7 @@ export const GraphNode = memo((props: NodeProps<GraphNode>) => {
   const [{ colors }] = useThemeStore()
 
   const graphEditDisabled = props.data.graphEditDisabled
+  const settingsReadOnly = props.data.settingsReadOnly
   const graphEndpoint = props.data.graphEndpoint
 
   const onResizeEnd = useCallback(
@@ -58,13 +61,14 @@ export const GraphNode = memo((props: NodeProps<GraphNode>) => {
           key={name}
           name={name}
           valueObject={{ value }}
+          readOnly={settingsReadOnly}
           onChange={v => {
             propertiesInEditRef.current[name] = v
           }}
         />
       )
     })
-  }, [properties])
+  }, [properties, settingsReadOnly])
 
   const publishProperties = async () => {
     const graphName = graphEndpoint.graphName
@@ -226,13 +230,15 @@ export const GraphNode = memo((props: NodeProps<GraphNode>) => {
             >
               <Replay fontSize="inherit"></Replay>
             </IconButton>
-            <IconButton
-              size="small"
-              style={{ color: colors.onSurfaceVariant }}
-              onClick={publishProperties}
-            >
-              <Publish fontSize="inherit" />
-            </IconButton>
+            {!settingsReadOnly && (
+              <IconButton
+                size="small"
+                style={{ color: colors.onSurfaceVariant }}
+                onClick={publishProperties}
+              >
+                <Publish fontSize="inherit" />
+              </IconButton>
+            )}
           </div>
           {propertyInputs.length > 0 ? (
             propertyInputs

@@ -376,10 +376,13 @@ export const useInspector = () => useContext(InspectorContext)
 export function InspectorProvider({
   engineGatewayUrl,
   graphName,
+  allowed,
   children,
 }: {
   engineGatewayUrl: string | undefined
   graphName: string | undefined
+  /** This client's access level may inspect (use and above): below it, the engine refuses the inspector. */
+  allowed: boolean
   children: ReactNode
 }) {
   const [inspector, setInspector] = useState<EditorInspector | null>(null)
@@ -395,8 +398,8 @@ export function InspectorProvider({
   }, [engineGatewayUrl, graphName])
   useEffect(() => {
     if (!inspector || engine.status === "loading") return
-    inspector.applyCapabilities(engine.status === "ok" ? engine.capabilities : null)
-  }, [inspector, engine.status, engine.capabilities])
+    inspector.applyCapabilities(engine.status === "ok" && allowed ? engine.capabilities : null)
+  }, [inspector, engine.status, engine.capabilities, allowed])
   return <InspectorContext.Provider value={inspector}>{children}</InspectorContext.Provider>
 }
 

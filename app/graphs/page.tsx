@@ -47,7 +47,7 @@ import {
   Refresh,
   Search,
 } from "@mui/icons-material"
-import { engineFetch, GraphEndpoint, PortDataType } from "nonoha-client-js"
+import { engineFetch, GraphEndpoint, levelAtLeast, PortDataType } from "nonoha-client-js"
 import {
   getEditorEdgeId,
   type EditorModelUpdater,
@@ -948,6 +948,9 @@ function PageInner() {
     useEngineGatewayStateStore()
   // Below the level "full" the engine writes neither the graph nor its layout
   const layoutReadOnly = engineGatewayState.accessLevel !== "full"
+  // Below the level "use" it stores no change of the flow's settings either (graph properties, data files),
+  // and the inspector (one per engine, its sessions shared with the editors) is not for it
+  const settingsReadOnly = !levelAtLeast(engineGatewayState.accessLevel, "use")
   const graphEditDisabled = GRAPH_EDIT_DISABLED || layoutReadOnly
   graphEditDisabledRef.current = graphEditDisabled
   layoutReadOnlyRef.current = layoutReadOnly
@@ -996,7 +999,7 @@ function PageInner() {
       engineGatewayUrl,
       graphName,
       viewRegistry,
-      { graphEditDisabled, layoutReadOnly },
+      { graphEditDisabled, layoutReadOnly, settingsReadOnly },
       (current, total, message) => {
         setProgressState(prev => ({
           ...prev,
@@ -2493,6 +2496,7 @@ function PageInner() {
             onClose={() => setDataBrowserOpen(false)}
             engineGatewayUrl={engineGatewayState.engineGatewayUrl}
             graphName={routerState.hash.slice(1)}
+            readOnly={settingsReadOnly}
           />
       </>
     ),
@@ -2523,6 +2527,7 @@ function PageInner() {
       setEdges,
       setNodes,
       settingsMenuAnchorEl,
+      settingsReadOnly,
       themeState.scheme.isDark,
       themeStoreActions,
     ],
@@ -2533,6 +2538,7 @@ function PageInner() {
       <InspectorProvider
         engineGatewayUrl={connectedEngineUrl}
         graphName={routerState.hash.slice(1) || undefined}
+        allowed={!settingsReadOnly}
       >
       <InspectorBridge
         onPin={handlePinRequest}
