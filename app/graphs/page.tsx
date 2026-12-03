@@ -81,7 +81,7 @@ import { OriginMarker } from "@/src/components/origin-marker"
 import { EngineGatewaySettingsDialog } from "@/src/components/engine-gateway-settings-dialog"
 import { DataBrowserDrawer } from "@/src/components/data-browser"
 import { NodeSearchDialog } from "@/src/components/node-search-dialog"
-import { useRouter } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { SnackbarActionClose } from "@/src/components/snackbar-actions"
 import { ProgressIndicator } from "@/src/components/progress-indicator"
 import { EdgeDropContextMenu } from "@/src/components/edge-drop-context-menu"
@@ -270,6 +270,11 @@ function PageInner() {
   }, [])
 
   const [routerState, routerActions] = useRouterStore()
+  const pathname = usePathname()
+  // The graph the address names (`/graphs/#<name>`). The router state follows a navigation a moment later: until
+  // its pathname is this page's it still holds the page before, whose fragment may be the token nonoha Hub
+  // hands over (`#nonoha-token=…`), never a graph's name
+  const addressedGraph = routerState.pathname === pathname ? routerState.hash.slice(1) : ""
 
   const [nodeAddDialogOpen, setNodeAddDialogOpen] = useState(false)
 
@@ -977,7 +982,7 @@ function PageInner() {
       return
     }
 
-    const graphName = routerState.hash.slice(1)
+    const graphName = addressedGraph
     if (graphName == "") {
       return
     }
@@ -1039,7 +1044,7 @@ function PageInner() {
       current = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- graphSessionActions is stable (memoized)
-  }, [routerState, engineGatewayState, setEdges, setNodes])
+  }, [addressedGraph, engineGatewayState, setEdges, setNodes])
 
   useEffect(() => {
     return () => {
@@ -2245,7 +2250,7 @@ function PageInner() {
                 title="Refresh graph"
                 onClick={() => {
                   if (progressState.isActive) return
-                  const graphName = routerState.hash.slice(1)
+                  const graphName = addressedGraph
                   const url = engineGatewayUrlRef.current
                   if (!graphName || !url) return
                   setProgressState({
@@ -2495,7 +2500,7 @@ function PageInner() {
             open={dataBrowserOpen}
             onClose={() => setDataBrowserOpen(false)}
             engineGatewayUrl={engineGatewayState.engineGatewayUrl}
-            graphName={routerState.hash.slice(1)}
+            graphName={addressedGraph}
             readOnly={settingsReadOnly}
           />
       </>
@@ -2522,7 +2527,7 @@ function PageInner() {
       nodeSearchDialogOpen,
       progressState.isActive,
       promoteRequest,
-      routerState.hash,
+      addressedGraph,
       searchNodes,
       setEdges,
       setNodes,
@@ -2537,7 +2542,7 @@ function PageInner() {
     <NodeCatalogProvider engineGatewayUrl={connectedEngineUrl}>
       <InspectorProvider
         engineGatewayUrl={connectedEngineUrl}
-        graphName={routerState.hash.slice(1) || undefined}
+        graphName={addressedGraph || undefined}
         allowed={!settingsReadOnly}
       >
       <InspectorBridge
