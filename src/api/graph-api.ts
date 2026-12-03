@@ -1,4 +1,5 @@
 import type { BasicEdge } from "@/src/types/edge-types"
+import { engineFetch } from "nonoha-client-js"
 
 /**
  * Determines the node type based on its ID prefix.
@@ -34,8 +35,7 @@ export async function fetchGraphEdges(
   engineGatewayUrl: string,
   graphName: string
 ): Promise<BasicEdge[]> {
-  const response = await fetch(
-    `http://${engineGatewayUrl}/node-flow/graphs/${encodeURIComponent(graphName)}/edges`
+  const response = await engineFetch(engineGatewayUrl, `/node-flow/graphs/${encodeURIComponent(graphName)}/edges`
   )
   const edgesData: { source: string; target: string; valid?: boolean }[] =
     await response.json()
@@ -104,8 +104,7 @@ export async function fetchEditorEdges(
   engineGatewayUrl: string,
   graphName: string
 ): Promise<BasicEdge[]> {
-  const response = await fetch(
-    `http://${engineGatewayUrl}/node-flow/graphs/${encodeURIComponent(graphName)}/editors/nonoha-editor/models/settings?query=editor_edges`
+  const response = await engineFetch(engineGatewayUrl, `/node-flow/graphs/${encodeURIComponent(graphName)}/editors/nonoha-editor/models/settings?query=editor_edges`
   )
   const editorEdgesSettings: {
     [key: string]: {
@@ -145,8 +144,7 @@ export async function graphRemoveNode(
   graphName: string,
   nodeId: string
 ): Promise<void> {
-  const response = await fetch(
-    `http://${engineGatewayUrl}/node-flow/graphs/${encodeURIComponent(graphName)}/nodes/${encodeURIComponent(nodeId)}`,
+  const response = await engineFetch(engineGatewayUrl, `/node-flow/graphs/${encodeURIComponent(graphName)}/nodes/${encodeURIComponent(nodeId)}`,
     { method: "DELETE" }
   )
   if (response.ok || response.status === 404) {
@@ -162,8 +160,7 @@ export async function graphRemoveInput(
   graphName: string,
   inputId: string
 ): Promise<void> {
-  const response = await fetch(
-    `http://${engineGatewayUrl}/node-flow/graphs/${encodeURIComponent(graphName)}/inputs/${encodeURIComponent(inputId)}`,
+  const response = await engineFetch(engineGatewayUrl, `/node-flow/graphs/${encodeURIComponent(graphName)}/inputs/${encodeURIComponent(inputId)}`,
     { method: "DELETE" }
   )
   if (response.ok || response.status === 404) {
@@ -179,8 +176,7 @@ export async function graphRemoveOutput(
   graphName: string,
   outputId: string
 ): Promise<void> {
-  const response = await fetch(
-    `http://${engineGatewayUrl}/node-flow/graphs/${encodeURIComponent(graphName)}/outputs/${encodeURIComponent(outputId)}`,
+  const response = await engineFetch(engineGatewayUrl, `/node-flow/graphs/${encodeURIComponent(graphName)}/outputs/${encodeURIComponent(outputId)}`,
     { method: "DELETE" }
   )
   if (response.ok || response.status === 404) {
@@ -197,8 +193,7 @@ export async function graphAddEdge(
   source: string,
   target: string
 ): Promise<void> {
-  const response = await fetch(
-    `http://${engineGatewayUrl}/node-flow/graphs/${encodeURIComponent(graphName)}/edges`,
+  const response = await engineFetch(engineGatewayUrl, `/node-flow/graphs/${encodeURIComponent(graphName)}/edges`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -220,8 +215,7 @@ export async function graphRemoveEdge(
   source: string,
   target: string
 ): Promise<void> {
-  const response = await fetch(
-    `http://${engineGatewayUrl}/node-flow/graphs/${encodeURIComponent(graphName)}/edges/${encodeURIComponent(source)}-${encodeURIComponent(target)}`,
+  const response = await engineFetch(engineGatewayUrl, `/node-flow/graphs/${encodeURIComponent(graphName)}/edges/${encodeURIComponent(source)}-${encodeURIComponent(target)}`,
     { method: "DELETE" }
   )
   if (response.status === 404) {

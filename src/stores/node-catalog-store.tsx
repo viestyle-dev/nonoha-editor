@@ -6,6 +6,7 @@ import {
   useMemo,
   useReducer,
 } from "react"
+import { engineFetch } from "nonoha-client-js"
 
 export interface CatalogPortInfo {
   name: string
@@ -74,7 +75,7 @@ export const NodeCatalogProvider = ({
   useEffect(() => {
     if (!engineGatewayUrl) return
 
-    fetch(`http://${engineGatewayUrl}/node-flow/catalog/nodes`)
+    engineFetch(engineGatewayUrl, `/node-flow/catalog/nodes`)
       .then(response => response.json())
       .then((entries: CatalogEntry[]) => {
         dispatch({ type: "setEntries", payload: entries })

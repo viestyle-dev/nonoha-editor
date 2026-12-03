@@ -68,21 +68,6 @@ function hasEditorEndpoint(edge: Edge): boolean {
   return sourceType === "editor" || targetType === "editor"
 }
 
-function persistEditorEdge(
-  editorModelUrl: string,
-  editorEdgeId: string,
-  source: string,
-  sourceHandle: string | null,
-  target: string,
-  targetHandle: string | null,
-  waypoints: string[],
-) {
-  fetch(`${editorModelUrl}?query=editor_edges.${editorEdgeId}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ source, sourceHandle, target, targetHandle, waypoints }),
-  })
-}
 
 // ---------------------------------------------------------------------------
 // Waypoint cleanup utilities
@@ -163,8 +148,7 @@ export function cleanupWaypointsFromEdgesBatch(
     if (ae.newWaypointIds.length === 0 && !ae.hasEditorEndpoint) {
       editorModelUpdater.removeEditorEdge(ae.editorEdgeId)
     } else {
-      persistEditorEdge(
-        editorModelUpdater.editorModelUrl,
+      editorModelUpdater.addEditorEdge(
         ae.editorEdgeId,
         ae.source,
         ae.sourceHandle,

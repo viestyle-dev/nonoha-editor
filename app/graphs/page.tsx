@@ -47,7 +47,7 @@ import {
   Refresh,
   Search,
 } from "@mui/icons-material"
-import { PortDataType, GraphEndpoint } from "nonoha-client-js"
+import { engineFetch, GraphEndpoint, levelAtLeast, PortDataType } from "nonoha-client-js"
 import {
   getEditorEdgeId,
   type EditorModelUpdater,
@@ -81,7 +81,7 @@ import { OriginMarker } from "@/src/components/origin-marker"
 import { EngineGatewaySettingsDialog } from "@/src/components/engine-gateway-settings-dialog"
 import { DataBrowserDrawer } from "@/src/components/data-browser"
 import { NodeSearchDialog } from "@/src/components/node-search-dialog"
-import { useRouter } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { SnackbarActionClose } from "@/src/components/snackbar-actions"
 import { ProgressIndicator } from "@/src/components/progress-indicator"
 import { EdgeDropContextMenu } from "@/src/components/edge-drop-context-menu"
@@ -270,6 +270,11 @@ function PageInner() {
   }, [])
 
   const [routerState, routerActions] = useRouterStore()
+  const pathname = usePathname()
+  // The graph the address names (`/graphs/#<name>`). The router state follows a navigation a moment later: until
+  // its pathname is this page's it still holds the page before, whose fragment may be the token nonoha Hub
+  // hands over (`#nonoha-token=…`), never a graph's name
+  const addressedGraph = routerState.pathname === pathname ? routerState.hash.slice(1) : ""
 
   const [nodeAddDialogOpen, setNodeAddDialogOpen] = useState(false)
 
@@ -280,6 +285,10 @@ function PageInner() {
   const refGraphEndpoint = useRef<GraphEndpoint | undefined>()
 
   const editorModelUpdaterRef = useRef<EditorModelUpdater | undefined>()
+  // What this view may change (set below from the build and the level): the
+  // engine graph, and the layout (editor nodes, their edges and places)
+  const graphEditDisabledRef = useRef(GRAPH_EDIT_DISABLED)
+  const layoutReadOnlyRef = useRef(false)
   const [, graphSessionActions] = useGraphSessionStore()
 
   const [nodePrototypes, setNodePrototypes] = useState<NodePrototype[]>([])
@@ -385,19 +394,8 @@ function PageInner() {
       if (editorModelUpdater) {
         editorModelUpdater.removeNode(draggedWpId)
         for (const ae of affectedEdges) {
-          fetch(
-            `${editorModelUpdater.editorModelUrl}?query=editor_edges.${ae.editorEdgeId}`,
-            {
-              method: "PUT",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                source: ae.source,
-                sourceHandle: ae.sourceHandle,
-                target: ae.target,
-                targetHandle: ae.targetHandle,
-                waypoints: ae.newWaypointIds,
-              }),
-            },
+          editorModelUpdater.addEditorEdge(
+            ae.editorEdgeId, ae.source, ae.sourceHandle, ae.target, ae.targetHandle, ae.newWaypointIds,
           )
         }
       }
@@ -492,6 +490,7 @@ function PageInner() {
     (connection: Connection) => {
       // Clear start params so onConnectEnd won't show the context menu
       connectStartRef.current = null
+      if (layoutReadOnlyRef.current) return
 
       const graphName = refGraphEndpoint.current?.graphName
       const engineGatewayUrl = engineGatewayUrlRef.current
@@ -826,7 +825,7 @@ function PageInner() {
     const params = connectStartRef.current
     connectStartRef.current = null
     if (!params) return
-    if (GRAPH_EDIT_DISABLED) return
+    if (graphEditDisabledRef.current) return
 
     // Only show menu for engine nodes
     if (getNodeType(params.nodeId) !== "node") return
@@ -952,6 +951,14 @@ function PageInner() {
 
   const [engineGatewayState, engineGatewayStateActions] =
     useEngineGatewayStateStore()
+  // Below the level "full" the engine writes neither the graph nor its layout
+  const layoutReadOnly = engineGatewayState.accessLevel !== "full"
+  // Below the level "use" it stores no change of the flow's settings either (graph properties, data files),
+  // and the inspector (one per engine, its sessions shared with the editors) is not for it
+  const settingsReadOnly = !levelAtLeast(engineGatewayState.accessLevel, "use")
+  const graphEditDisabled = GRAPH_EDIT_DISABLED || layoutReadOnly
+  graphEditDisabledRef.current = graphEditDisabled
+  layoutReadOnlyRef.current = layoutReadOnly
   const [engineGatewaySettingsDialogOpen, setEngineGatewaySettingsDialogOpen] =
     useState(false)
   const [nodeSearchDialogOpen, setNodeSearchDialogOpen] = useState(false)
@@ -965,12 +972,17 @@ function PageInner() {
     }
 
     const engineGatewayUrl = engineGatewayState.engineGatewayUrl
-    if (engineGatewayUrl == undefined) {
+    if (
+      engineGatewayUrl == undefined ||
+      engineGatewayState.accessLevel === "none" ||
+      engineGatewayState.suggestedEngineGatewayUrl !== undefined
+    ) {
+      // No engine yet, it wants a token, or a link asked for one not chosen here
       setEngineGatewaySettingsDialogOpen(true)
       return
     }
 
-    const graphName = routerState.hash.slice(1)
+    const graphName = addressedGraph
     if (graphName == "") {
       return
     }
@@ -984,11 +996,15 @@ function PageInner() {
       startTime: Date.now(),
     })
 
+    // A newer build (another graph, engine or level) replaces this one: its result is dropped
+    let current = true
+    // The editor nodes of the view being built: a fresh registry, as the view replaces the last one
+    const viewRegistry = createNodeRegistry()
     buildGraph(
       engineGatewayUrl,
       graphName,
-      nodeRegistryRef.current,
-      GRAPH_EDIT_DISABLED,
+      viewRegistry,
+      { graphEditDisabled, layoutReadOnly, settingsReadOnly },
       (current, total, message) => {
         setProgressState(prev => ({
           ...prev,
@@ -1003,9 +1019,14 @@ function PageInner() {
           throw new Error("Failed to build graph")
         }
         const { nodes, edges, graphEndpoint, editorModelUpdater } = result
+        if (!current) {
+          graphEndpoint.close()
+          return
+        }
+        nodeRegistryRef.current = viewRegistry
         setNodes(nodes)
         setEdges(edges)
-        // console.log("!!!!", editorModelUpdater)
+        refGraphEndpoint.current?.close()
         refGraphEndpoint.current = graphEndpoint
         editorModelUpdaterRef.current = editorModelUpdater
         engineGatewayUrlRef.current = engineGatewayUrl
@@ -1017,10 +1038,13 @@ function PageInner() {
         enqueueSnackbar(`${error}`, { variant: "error" })
       })
       .finally(() => {
-        setProgressState(prev => ({ ...prev, isActive: false }))
+        if (current) setProgressState(prev => ({ ...prev, isActive: false }))
       })
+    return () => {
+      current = false
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- graphSessionActions is stable (memoized)
-  }, [routerState, engineGatewayState, setEdges, setNodes])
+  }, [addressedGraph, engineGatewayState, setEdges, setNodes])
 
   useEffect(() => {
     return () => {
@@ -1269,6 +1293,7 @@ function PageInner() {
 
   // Paste functionality
   const handlePaste = useCallback(async () => {
+    if (layoutReadOnlyRef.current) return
     const graphName = refGraphEndpoint.current?.graphName
     const engineGatewayUrl = engineGatewayUrlRef.current
 
@@ -1335,8 +1360,7 @@ function PageInner() {
               properties: nodeData.properties,
             }
 
-            const response = await fetch(
-              `http://${engineGatewayUrl}/node-flow/graphs/${graphName}/nodes`,
+            const response = await engineFetch(engineGatewayUrl, `/node-flow/graphs/${graphName}/nodes`,
               {
                 method: "POST",
                 headers: {
@@ -1392,8 +1416,7 @@ function PageInner() {
             newNodeId = `$input:${newPortName}`
 
             // Use POST method and correct data structure according to InputPortModel
-            const inputResponse = await fetch(
-              `http://${engineGatewayUrl}/node-flow/graphs/${graphName}/inputs`,
+            const inputResponse = await engineFetch(engineGatewayUrl, `/node-flow/graphs/${graphName}/inputs`,
               {
                 method: "POST",
                 headers: {
@@ -1428,8 +1451,7 @@ function PageInner() {
             newNodeId = `$output:${newPortName}`
 
             // Use POST method and correct data structure according to OutputPortModel
-            const outputResponse = await fetch(
-              `http://${engineGatewayUrl}/node-flow/graphs/${graphName}/outputs`,
+            const outputResponse = await engineFetch(engineGatewayUrl, `/node-flow/graphs/${graphName}/outputs`,
               {
                 method: "POST",
                 headers: {
@@ -1484,8 +1506,7 @@ function PageInner() {
               properties: nodeData.properties,
             }
 
-            const response = await fetch(
-              `http://${engineGatewayUrl}/node-flow/graphs/${graphName}/nodes`,
+            const response = await engineFetch(engineGatewayUrl, `/node-flow/graphs/${graphName}/nodes`,
               {
                 method: "POST",
                 headers: {
@@ -1561,8 +1582,7 @@ function PageInner() {
                   patchPayload,
                 )
 
-                const patchResponse = await fetch(
-                  `http://${engineGatewayUrl}/node-flow/graphs/${encodeURIComponent(graphName)}/nodes/${encodeURIComponent(newNodeId)}/inputs/${encodeURIComponent(inputData.name)}`,
+                const patchResponse = await engineFetch(engineGatewayUrl, `/node-flow/graphs/${encodeURIComponent(graphName)}/nodes/${encodeURIComponent(newNodeId)}/inputs/${encodeURIComponent(inputData.name)}`,
                   {
                     method: "PATCH",
                     headers: {
@@ -1681,8 +1701,7 @@ function PageInner() {
 
           // Create edge via API
           try {
-            const edgeResponse = await fetch(
-              `http://${engineGatewayUrl}/node-flow/graphs/${graphName}/edges`,
+            const edgeResponse = await engineFetch(engineGatewayUrl, `/node-flow/graphs/${graphName}/edges`,
               {
                 method: "POST",
                 headers: {
@@ -2225,46 +2244,49 @@ function PageInner() {
               engineGatewayUrl={connectedEngineUrl}
             />
             <InspectorStatusButton />
-            <IconButton
-              title="Refresh graph"
-              onClick={() => {
-                if (progressState.isActive) return
-                const graphName = routerState.hash.slice(1)
-                const url = engineGatewayUrlRef.current
-                if (!graphName || !url) return
-                setProgressState({
-                  isActive: true,
-                  current: 0,
-                  total: 0,
-                  message: "Refreshing...",
-                  startTime: Date.now(),
-                })
-                refreshGraph(
-                  url,
-                  graphName,
-                  setNodes,
-                  setEdges,
-                  (current, total, message) => {
-                    setProgressState(prev => ({
-                      ...prev,
-                      current,
-                      total,
-                      message,
-                    }))
-                  },
-                )
-                  .catch(error =>
-                    enqueueSnackbar(`Refresh failed: ${error}`, {
-                      variant: "error",
-                    }),
+            {/* Refreshes the engine nodes: a read-only view shows none */}
+            {!graphEditDisabled && (
+              <IconButton
+                title="Refresh graph"
+                onClick={() => {
+                  if (progressState.isActive) return
+                  const graphName = addressedGraph
+                  const url = engineGatewayUrlRef.current
+                  if (!graphName || !url) return
+                  setProgressState({
+                    isActive: true,
+                    current: 0,
+                    total: 0,
+                    message: "Refreshing...",
+                    startTime: Date.now(),
+                  })
+                  refreshGraph(
+                    url,
+                    graphName,
+                    setNodes,
+                    setEdges,
+                    (current, total, message) => {
+                      setProgressState(prev => ({
+                        ...prev,
+                        current,
+                        total,
+                        message,
+                      }))
+                    },
                   )
-                  .finally(() =>
-                    setProgressState(prev => ({ ...prev, isActive: false })),
-                  )
-              }}
-            >
-              <Refresh />
-            </IconButton>
+                    .catch(error =>
+                      enqueueSnackbar(`Refresh failed: ${error}`, {
+                        variant: "error",
+                      }),
+                    )
+                    .finally(() =>
+                      setProgressState(prev => ({ ...prev, isActive: false })),
+                    )
+                }}
+              >
+                <Refresh />
+              </IconButton>
+            )}
             <IconButton
               onClick={() => {
                 setNodeSearchDialogOpen(true)
@@ -2355,42 +2377,47 @@ function PageInner() {
               </div>
             </Menu>
           </div>
-          <Fab
-            css={css`
-              position: absolute;
-              bottom: 40px;
-              right: 40px;
-            `}
-            onClick={() => setNodeAddDialogOpen(true)}
-          >
-            <Add />
-          </Fab>
-          <NodeAddMenu
-            open={nodeAddDialogOpen}
-            graphEndpoint={graphEndpoint}
-            nodeRegistry={nodeRegistry}
-            onClose={() => {
-              setNodeAddDialogOpen(false)
-            }}
-            nodePrototypes={allNodePrototypes}
-            onNodeAdd={node => {
-              if (node.type == undefined) {
-                return
-              }
-              const updater = editorModelUpdaterRef.current
-              updater?.addEditorNode(node.id, node.type, node.position.x, node.position.y)
-              // Views (and other prototypes with initial data) persist it right away.
-              const initial = (node.data as { nodeData?: Record<string, unknown> }).nodeData
-              if (initial) updater?.patchNodeData(node.id, initial)
-              if (node.type === "PluginViewNode") updater?.setNodeLabel(node.id, String(node.data.label))
-              const style = node.style as { width?: number; height?: number } | undefined
-              if (style?.width && style?.height) updater?.updateNodeSize(node.id, style.width, style.height)
-              setNodes(nds => [...nds, node])
-            }}
-            graphEditDisabled={GRAPH_EDIT_DISABLED}
-            existingInputPortNames={existingInputPortNames}
-            existingOutputPortNames={existingOutputPortNames}
-          />
+          {/* Adding writes the layout: not below the level "full" */}
+          {!layoutReadOnly && (
+            <>
+              <Fab
+                css={css`
+                  position: absolute;
+                  bottom: 40px;
+                  right: 40px;
+                `}
+                onClick={() => setNodeAddDialogOpen(true)}
+              >
+                <Add />
+              </Fab>
+              <NodeAddMenu
+                open={nodeAddDialogOpen}
+                graphEndpoint={graphEndpoint}
+                nodeRegistry={nodeRegistry}
+                onClose={() => {
+                  setNodeAddDialogOpen(false)
+                }}
+                nodePrototypes={allNodePrototypes}
+                onNodeAdd={node => {
+                  if (node.type == undefined) {
+                    return
+                  }
+                  const updater = editorModelUpdaterRef.current
+                  updater?.addEditorNode(node.id, node.type, node.position.x, node.position.y)
+                  // Views (and other prototypes with initial data) persist it right away.
+                  const initial = (node.data as { nodeData?: Record<string, unknown> }).nodeData
+                  if (initial) updater?.patchNodeData(node.id, initial)
+                  if (node.type === "PluginViewNode") updater?.setNodeLabel(node.id, String(node.data.label))
+                  const style = node.style as { width?: number; height?: number } | undefined
+                  if (style?.width && style?.height) updater?.updateNodeSize(node.id, style.width, style.height)
+                  setNodes(nds => [...nds, node])
+                }}
+                graphEditDisabled={graphEditDisabled}
+                existingInputPortNames={existingInputPortNames}
+                existingOutputPortNames={existingOutputPortNames}
+              />
+            </>
+          )}
           <EdgeDropContextMenu
             state={edgeDropMenuState}
             graphEndpoint={graphEndpoint}
@@ -2473,7 +2500,8 @@ function PageInner() {
             open={dataBrowserOpen}
             onClose={() => setDataBrowserOpen(false)}
             engineGatewayUrl={engineGatewayState.engineGatewayUrl}
-            graphName={routerState.hash.slice(1)}
+            graphName={addressedGraph}
+            readOnly={settingsReadOnly}
           />
       </>
     ),
@@ -2489,19 +2517,22 @@ function PageInner() {
       envSettingsOpen,
       existingInputPortNames,
       existingOutputPortNames,
+      graphEditDisabled,
       graphEndpoint,
       handleEdgeDropPortCreated,
       handleEdgeDropView,
+      layoutReadOnly,
       nodeAddDialogOpen,
       nodeRegistry,
       nodeSearchDialogOpen,
       progressState.isActive,
       promoteRequest,
-      routerState.hash,
+      addressedGraph,
       searchNodes,
       setEdges,
       setNodes,
       settingsMenuAnchorEl,
+      settingsReadOnly,
       themeState.scheme.isDark,
       themeStoreActions,
     ],
@@ -2511,7 +2542,8 @@ function PageInner() {
     <NodeCatalogProvider engineGatewayUrl={connectedEngineUrl}>
       <InspectorProvider
         engineGatewayUrl={connectedEngineUrl}
-        graphName={routerState.hash.slice(1) || undefined}
+        graphName={addressedGraph || undefined}
+        allowed={!settingsReadOnly}
       >
       <InspectorBridge
         onPin={handlePinRequest}
@@ -2558,11 +2590,11 @@ function PageInner() {
               nodeTypes={NODE_TYPES}
               edgeTypes={EDGE_TYPES}
               onNodesChange={onNodeChange}
-              onNodesDelete={handleNodesDeleteCb}
+              onNodesDelete={layoutReadOnly ? undefined : handleNodesDeleteCb}
               edges={edges}
               onEdgesChange={onEdgeChangeFixed}
-              onEdgesDelete={handleEdgesDeleteCb}
-              onConnect={onConnectNode}
+              onEdgesDelete={layoutReadOnly ? undefined : handleEdgesDeleteCb}
+              onConnect={layoutReadOnly ? undefined : onConnectNode}
               onConnectStart={onConnectStart}
               onConnectEnd={onConnectEnd}
               snapToGrid={true}

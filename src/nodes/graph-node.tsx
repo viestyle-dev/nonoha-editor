@@ -9,22 +9,26 @@ import {
   ResizeDragEvent,
   ResizeParams,
 } from "@xyflow/react"
-import { GraphEndpoint } from "nonoha-client-js"
+import { engineFetch, GraphEndpoint } from "nonoha-client-js"
 import { EditorModelUpdater } from "@/src/api/editor-model-updater"
 import { useThemeStore } from "../stores/theme-store"
 import { css } from "@emotion/react"
-import { IconButton, Typography } from "@mui/material"
+import { IconButton, Tooltip, Typography } from "@mui/material"
 import { NodePropertyInputField } from "../components/node-property-input-field"
-import { Publish, Replay } from "@mui/icons-material"
+import { Publish, Replay, Visibility, VisibilityOff } from "@mui/icons-material"
 import { enqueueSnackbar } from "notistack"
 
 export type GraphNode = Node<{
   label: string
   editorModelUpdater: EditorModelUpdater
   graphEditDisabled: boolean
+  /** The properties are shown, not changed (below the access level use) */
+  settingsReadOnly: boolean
   graphProperties: {
     [key: string]: string | number | boolean
   }
+  /** Only clients of the level "full" see inside the graph (the engine's access) */
+  graphHidden: boolean
   graphEndpoint: GraphEndpoint
 }>
 
@@ -32,6 +36,7 @@ export const GraphNode = memo((props: NodeProps<GraphNode>) => {
   const [{ colors }] = useThemeStore()
 
   const graphEditDisabled = props.data.graphEditDisabled
+  const settingsReadOnly = props.data.settingsReadOnly
   const graphEndpoint = props.data.graphEndpoint
 
   const onResizeEnd = useCallback(
@@ -56,21 +61,21 @@ export const GraphNode = memo((props: NodeProps<GraphNode>) => {
           key={name}
           name={name}
           valueObject={{ value }}
+          readOnly={settingsReadOnly}
           onChange={v => {
             propertiesInEditRef.current[name] = v
           }}
         />
       )
     })
-  }, [properties])
+  }, [properties, settingsReadOnly])
 
   const publishProperties = async () => {
     const graphName = graphEndpoint.graphName
 
     console.log(propertiesInEditRef.current)
 
-    const response = await fetch(
-      `http://${graphEndpoint.engineGatewayUrl}/node-flow/graphs/${graphName}/properties`,
+    const response = await engineFetch(graphEndpoint.engineGatewayUrl, `/node-flow/graphs/${graphName}/properties`,
       {
         method: "PATCH",
         headers: {
@@ -86,11 +91,25 @@ export const GraphNode = memo((props: NodeProps<GraphNode>) => {
     }
   }
 
+  const [hidden, setHidden] = useState(props.data.graphHidden)
+
+  const publishHidden = async (next: boolean) => {
+    const response = await engineFetch(graphEndpoint.engineGatewayUrl, `/node-flow/graphs/${graphEndpoint.graphName}/hidden`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ hidden: next }),
+    })
+    if (!response.ok) {
+      enqueueSnackbar(await response.text(), { variant: "error" })
+      return
+    }
+    setHidden(next)
+  }
+
   const refetchProperties = async () => {
     const graphName = graphEndpoint.graphName
 
-    const response = await fetch(
-      `http://${graphEndpoint.engineGatewayUrl}/node-flow/graphs/${graphName}/properties`,
+    const response = await engineFetch(graphEndpoint.engineGatewayUrl, `/node-flow/graphs/${graphName}/properties`,
     )
     if (!response.ok) {
       const error = await response.text()
@@ -154,9 +173,35 @@ export const GraphNode = memo((props: NodeProps<GraphNode>) => {
             pointerEvents: "all",
           }}
         />
-        <Typography variant="h5" style={{ padding: 8 }}>
-          {props.data.label}
-        </Typography>
+        <div css={css({ display: "flex", flexDirection: "row", alignItems: "center" })}>
+          <Typography variant="h5" style={{ padding: 8 }}>
+            {props.data.label}
+          </Typography>
+          {!graphEditDisabled && (
+            <>
+              <Tooltip
+                title={
+                  hidden
+                    ? "Hidden: only clients of the level full see this graph. Click to show it."
+                    : "Shown to every client the engine lets in. Click to hide it from all but the level full."
+                }
+              >
+                <IconButton
+                  size="small"
+                  style={{ color: colors.onSurfaceVariant, pointerEvents: "all" }}
+                  onClick={() => publishHidden(!hidden)}
+                >
+                  {hidden ? <VisibilityOff fontSize="inherit" /> : <Visibility fontSize="inherit" />}
+                </IconButton>
+              </Tooltip>
+              {hidden && (
+                <Typography variant="caption" style={{ color: colors.onSurfaceVariant, paddingLeft: 4 }}>
+                  hidden
+                </Typography>
+              )}
+            </>
+          )}
+        </div>
         <div
           css={css({
             display: "flex",
@@ -185,13 +230,15 @@ export const GraphNode = memo((props: NodeProps<GraphNode>) => {
             >
               <Replay fontSize="inherit"></Replay>
             </IconButton>
-            <IconButton
-              size="small"
-              style={{ color: colors.onSurfaceVariant }}
-              onClick={publishProperties}
-            >
-              <Publish fontSize="inherit" />
-            </IconButton>
+            {!settingsReadOnly && (
+              <IconButton
+                size="small"
+                style={{ color: colors.onSurfaceVariant }}
+                onClick={publishProperties}
+              >
+                <Publish fontSize="inherit" />
+              </IconButton>
+            )}
           </div>
           {propertyInputs.length > 0 ? (
             propertyInputs

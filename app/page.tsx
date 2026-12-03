@@ -28,6 +28,7 @@ import { useThemeStore } from "@/src/stores/theme-store"
 import { DarkMode, LightMode, MoreVert } from "@mui/icons-material"
 import { EngineAboutControls } from "@/src/components/engine-about"
 import { EnvSettingsDialog, EnvSettingsMenuItem } from "@/src/components/env-settings-dialog"
+import { engineFetch } from "nonoha-client-js"
 
 export default function Page() {
   const [engineGatewayState, engineGatewayStateActions] =
@@ -51,12 +52,17 @@ export default function Page() {
     }
 
     const engineGatewayUrl = engineGatewayState.engineGatewayUrl
-    if (engineGatewayUrl == undefined) {
+    if (
+      engineGatewayUrl == undefined ||
+      engineGatewayState.accessLevel === "none" ||
+      engineGatewayState.suggestedEngineGatewayUrl !== undefined
+    ) {
+      // No engine yet, it wants a token, or a link asked for one not chosen here
       setEngineGatewaySettingsDialogOpen(true)
       return
     }
 
-    fetch(`http://${engineGatewayUrl}/node-flow/graphs`)
+    engineFetch(engineGatewayUrl, `/node-flow/graphs`)
       .then(response => response.json())
       .then(data => {
         // console.log(data)
@@ -68,7 +74,7 @@ export default function Page() {
           variant: "error",
         })
       })
-  }, [engineGatewayState.initialized, engineGatewayState.engineGatewayUrl])
+  }, [engineGatewayState.initialized, engineGatewayState.engineGatewayUrl, engineGatewayState.accessLevel, engineGatewayState.suggestedEngineGatewayUrl])
 
   return (
     <div>

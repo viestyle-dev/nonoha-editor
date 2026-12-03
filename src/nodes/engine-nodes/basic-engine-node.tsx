@@ -30,7 +30,7 @@ import {
   Publish,
   Replay,
 } from "@mui/icons-material"
-import { GraphEndpoint } from "nonoha-client-js"
+import { engineFetch, GraphEndpoint } from "nonoha-client-js"
 import { enqueueSnackbar } from "notistack"
 import { NodePropertyInputField } from "@/src/components/node-property-input-field"
 import { fetchGraphEdges } from "@/src/stores/node-flow-store"
@@ -210,8 +210,7 @@ export const BasicEngineNode = memo((props: NodeProps<BasicEngineNode>) => {
       const graphName = graphEndpoint.graphName
       const nodeName = props.id
 
-      const response = await fetch(
-        `http://${graphEndpoint.engineGatewayUrl}/node-flow/graphs/${encodeURIComponent(graphName)}/nodes/${encodeURIComponent(nodeName)}/inputs/${encodeURIComponent(inputName)}`,
+      const response = await engineFetch(graphEndpoint.engineGatewayUrl, `/node-flow/graphs/${encodeURIComponent(graphName)}/nodes/${encodeURIComponent(nodeName)}/inputs/${encodeURIComponent(inputName)}`,
         {
           method: "PATCH",
           headers: {
@@ -488,14 +487,13 @@ export const BasicEngineNode = memo((props: NodeProps<BasicEngineNode>) => {
     const newGroup = { keys: selected, dispatch_flags: selected.map((_, i) => i === selected.length - 1) }
     const newGroups = [...propertyGroups.filter(g => !g.keys.some(k => selected.includes(k))), newGroup]
     const graphName = graphEndpoint.graphName
-    await fetch(
-      `http://${graphEndpoint.engineGatewayUrl}/node-flow/graphs/${graphName}/nodes/${props.id}/property-groups`,
+    await engineFetch(graphEndpoint.engineGatewayUrl, `/node-flow/graphs/${graphName}/nodes/${props.id}/property-groups`,
       { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ property_groups: newGroups }) },
     )
     setGroupMode(false)
     setGroupSelection(new Set())
     // Refetch node to update property_groups
-    const resp = await fetch(`http://${graphEndpoint.engineGatewayUrl}/node-flow/graphs/${graphName}/nodes/${props.id}`)
+    const resp = await engineFetch(graphEndpoint.engineGatewayUrl, `/node-flow/graphs/${graphName}/nodes/${props.id}`)
     if (resp.ok) {
       const nodeData = await resp.json()
       setNodes(nodes => nodes.map(n => n.id === props.id ? { ...n, data: { ...n.data, nodeData } } : n))
@@ -505,11 +503,10 @@ export const BasicEngineNode = memo((props: NodeProps<BasicEngineNode>) => {
   const handleUngroup = useCallback(async (groupToRemove: PropertyGroup) => {
     const newGroups = propertyGroups.filter(g => g.keys.join(",") !== groupToRemove.keys.join(","))
     const graphName = graphEndpoint.graphName
-    await fetch(
-      `http://${graphEndpoint.engineGatewayUrl}/node-flow/graphs/${graphName}/nodes/${props.id}/property-groups`,
+    await engineFetch(graphEndpoint.engineGatewayUrl, `/node-flow/graphs/${graphName}/nodes/${props.id}/property-groups`,
       { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ property_groups: newGroups }) },
     )
-    const resp = await fetch(`http://${graphEndpoint.engineGatewayUrl}/node-flow/graphs/${graphName}/nodes/${props.id}`)
+    const resp = await engineFetch(graphEndpoint.engineGatewayUrl, `/node-flow/graphs/${graphName}/nodes/${props.id}`)
     if (resp.ok) {
       const nodeData = await resp.json()
       setNodes(nodes => nodes.map(n => n.id === props.id ? { ...n, data: { ...n.data, nodeData } } : n))
@@ -526,11 +523,10 @@ export const BasicEngineNode = memo((props: NodeProps<BasicEngineNode>) => {
       return { ...g, dispatch_flags: newFlags }
     })
     const graphName = graphEndpoint.graphName
-    await fetch(
-      `http://${graphEndpoint.engineGatewayUrl}/node-flow/graphs/${graphName}/nodes/${props.id}/property-groups`,
+    await engineFetch(graphEndpoint.engineGatewayUrl, `/node-flow/graphs/${graphName}/nodes/${props.id}/property-groups`,
       { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ property_groups: updatedGroups }) },
     )
-    const resp = await fetch(`http://${graphEndpoint.engineGatewayUrl}/node-flow/graphs/${graphName}/nodes/${props.id}`)
+    const resp = await engineFetch(graphEndpoint.engineGatewayUrl, `/node-flow/graphs/${graphName}/nodes/${props.id}`)
     if (resp.ok) {
       const nodeData = await resp.json()
       setNodes(nodes => nodes.map(n => n.id === props.id ? { ...n, data: { ...n.data, nodeData } } : n))
@@ -631,8 +627,7 @@ export const BasicEngineNode = memo((props: NodeProps<BasicEngineNode>) => {
   const publishProperties = async () => {
     const graphName = graphEndpoint.graphName
 
-    const response = await fetch(
-      `http://${graphEndpoint.engineGatewayUrl}/node-flow/graphs/${graphName}/nodes/${props.id}/properties`,
+    const response = await engineFetch(graphEndpoint.engineGatewayUrl, `/node-flow/graphs/${graphName}/nodes/${props.id}/properties`,
       {
         method: "PATCH",
         headers: {
@@ -658,8 +653,7 @@ export const BasicEngineNode = memo((props: NodeProps<BasicEngineNode>) => {
       graphEndpoint.engineGatewayUrl,
       graphName,
     )
-    const nodeDataResponse = await fetch(
-      `http://${graphEndpoint.engineGatewayUrl}/node-flow/graphs/${graphName}/nodes/${props.id}`,
+    const nodeDataResponse = await engineFetch(graphEndpoint.engineGatewayUrl, `/node-flow/graphs/${graphName}/nodes/${props.id}`,
     )
     if (!nodeDataResponse.ok) {
       const error = await nodeDataResponse.text()
@@ -693,8 +687,7 @@ export const BasicEngineNode = memo((props: NodeProps<BasicEngineNode>) => {
   const refetchProperties = async () => {
     const graphName = graphEndpoint.graphName
 
-    const response = await fetch(
-      `http://${graphEndpoint.engineGatewayUrl}/node-flow/graphs/${graphName}/nodes/${props.id}/properties`,
+    const response = await engineFetch(graphEndpoint.engineGatewayUrl, `/node-flow/graphs/${graphName}/nodes/${props.id}/properties`,
     )
     if (!response.ok) {
       const error = await response.text()

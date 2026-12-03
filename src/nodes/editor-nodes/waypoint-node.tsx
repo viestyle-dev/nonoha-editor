@@ -66,7 +66,6 @@ export const WaypointNode = memo(function WaypointNode(
 ) {
   const [{ colors }] = useThemeStore()
   const [{ editorModelUpdater }] = useGraphSessionStore()
-  const editorModelUrl = editorModelUpdater?.editorModelUrl
 
   // The edges through this waypoint, and how many of them are drawn as lines
   const [edgeCount, lineCount] = useWaypointUse(props.id).split("|").map(Number)
@@ -96,14 +95,15 @@ export const WaypointNode = memo(function WaypointNode(
           outline: props.selected ? `1px solid ${colors.tertiary}` : "none",
           color: edgeCount > 1 ? colors.onSurface : colors.onSurfaceVariant,
         }}
-        onContextMenu={handleContextMenu}
+        // Its menu changes the layout: not offered where the layout is not written
+        onContextMenu={editorModelUpdater?.writable ? handleContextMenu : undefined}
       >
         {edgeCount > 0 ? edgeCount : ""}
       </div>
 
       <BasicNodeToolbar nodeId={props.id} isVisible={props.selected} />
 
-      {contextMenu && editorModelUrl && (
+      {contextMenu && editorModelUpdater && (
         <WaypointContextMenu
           waypointId={props.id}
           anchorPosition={contextMenu}

@@ -46,28 +46,6 @@ export const HIDDEN_EDGE_CLASS = "edge-hidden"
 /** An edge whose source port stopped recedes (selected or highlighted, it shows in full). */
 const OPACITY_STOPPED = 0.5
 
-/** Helper to persist an edge's full data to the server. */
-function persistEdge(
-  editorModelUrl: string,
-  editorEdgeId: string,
-  source: string,
-  sourceHandle: string | null,
-  target: string,
-  targetHandle: string | null,
-  waypointIds: string[],
-) {
-  fetch(`${editorModelUrl}?query=editor_edges.${editorEdgeId}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      source,
-      sourceHandle,
-      target,
-      targetHandle,
-      waypoints: waypointIds,
-    }),
-  })
-}
 
 
 export default function BasicNodeEdge({
@@ -89,7 +67,6 @@ export default function BasicNodeEdge({
 
   const [flowColorsState] = useNodeFlowColorsStore()
   const [{ editorModelUpdater }] = useGraphSessionStore()
-  const editorModelUrl = editorModelUpdater?.editorModelUrl
 
   // Extract edge data
   const edgeData = props.data as Record<string, unknown> | undefined
@@ -267,7 +244,7 @@ export default function BasicNodeEdge({
   // --- Waypoint: add on double-click ---
   const handleEdgeDoubleClick = useCallback(
     (e: React.MouseEvent) => {
-      if (!editorModelUrl) return
+      if (!editorModelUpdater) return
       e.stopPropagation()
 
       // Where it was clicked, on the grid as a drag would leave it
@@ -303,21 +280,17 @@ export default function BasicNodeEdge({
       )
 
       // Persist waypoint node (relative to $graph)
-      fetch(`${editorModelUrl}?query=nodes.${wpId}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "WaypointNode", x: relativePos.x, y: relativePos.y }),
-      })
+      editorModelUpdater.addEditorNode(wpId, "WaypointNode", relativePos.x, relativePos.y)
       // Persist edge
-      persistEdge(
-        editorModelUrl, editorEdgeId,
+      editorModelUpdater.addEditorEdge(
+        editorEdgeId,
         props.source, props.sourceHandleId ?? null,
         props.target, props.targetHandleId ?? null,
         newWaypointIds,
       )
     },
     [
-      editorModelUrl, editorEdgeId, id, props.source, props.target,
+      editorModelUpdater, editorEdgeId, id, props.source, props.target,
       props.sourceHandleId, props.targetHandleId,
       sourceX, sourceY, targetX, targetY,
       waypointIds, resolvedWaypoints, getNode, setNodes, setEdges, screenToFlowPosition,

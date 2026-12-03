@@ -177,42 +177,12 @@ export const LabeledNumberDisplayNode = memo(
 
     const saveTargetIndex = async (targetIndex: number) => {
       updateNodeData({ targetIndex })
-      const nodeId = props.id
-      const editorModelUrl = editorModelUpdater.editorModelUrl
-
-      fetch(`${editorModelUrl}?query=nodes.${nodeId}.data`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          targetIndex: targetIndex,
-        }),
-      })
-        .then(response => response.json())
-        .then(data => {
-          console.log(data)
-        })
+      editorModelUpdater.patchNodeData(props.id, { targetIndex })
     }
 
     const saveMapper = async (mapperString: string) => {
       updateNodeData({ mapper: mapperString })
-      const nodeId = props.id
-      const editorModelUrl = editorModelUpdater.editorModelUrl
-
-      fetch(`${editorModelUrl}?query=nodes.${nodeId}.data`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          mapper: mapperString,
-        }),
-      })
-        .then(response => response.json())
-        .then(data => {
-          console.log(data)
-        })
+      editorModelUpdater.patchNodeData(props.id, { mapper: mapperString })
     }
 
     return (

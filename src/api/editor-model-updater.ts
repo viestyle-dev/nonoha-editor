@@ -5,6 +5,8 @@
  * editor edges, etc.) that are stored separately from the engine graph data.
  */
 
+import { engineFetch } from "nonoha-client-js"
+
 /**
  * Generates a unique edge ID for editor edges.
  *
@@ -29,67 +31,61 @@ export function getEditorEdgeId(
   return `${sourceKey}-${targetKey}`
 }
 
+/** A write left out because this client may not change the layout (level "use"). */
+const READ_ONLY = () => new Response(null, { status: 403, statusText: "The layout is read-only here" })
+
+function json(method: string, body: unknown): RequestInit {
+  return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
+}
+
 /**
- * Creates an editor model updater that manages editor-specific state.
- * Uses a promise chain to ensure operations are executed sequentially.
+ * Creates an editor model updater: the one way this editor reads and writes
+ * its layout of a graph (the engine keeps it as the editor's model
+ * "settings"). Writes go one after another, in the order they were made.
  *
  * @param engineGatewayUrl - The URL of the engine gateway
  * @param groupName - The name of the graph group
+ * @param writable - Whether this client may change the layout (level "full");
+ *   otherwise writes are left out (a read-only view keeps what it moves to itself)
  * @returns An object with methods to update editor model data
  */
 export function makeEditorModelUpdater(
   engineGatewayUrl: string,
-  groupName: string
+  groupName: string,
+  writable = true,
 ) {
-  const editorModelUrl = `http://${engineGatewayUrl}/node-flow/graphs/${groupName}/editors/nonoha-editor/models/settings`
+  const modelPath = `/node-flow/graphs/${groupName}/editors/nonoha-editor/models/settings`
 
   let promiseChain = Promise.resolve()
 
+  /** One request on the model: `query` is the dotted path inside it. */
+  function request(query: string, init?: RequestInit): Promise<Response> {
+    if (!writable && (init?.method ?? "GET") !== "GET") return Promise.resolve(READ_ONLY())
+    return engineFetch(engineGatewayUrl, `${modelPath}?query=${query}`, init)
+  }
+
+  /** A write in turn after the earlier ones; a failure is logged. */
+  function enqueue(query: string, init: RequestInit) {
+    promiseChain = promiseChain
+      .then(() => request(query, init))
+      .then(() => {})
+      .catch(error => {
+        console.log(error)
+      })
+  }
+
   return {
     updateNodePosition(nodeName: string, x: number, y: number) {
-      promiseChain = promiseChain
-        .then(() =>
-          fetch(`${editorModelUrl}?query=nodes.${nodeName}`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ x, y }),
-          })
-        )
-        .then(() => {})
-        .catch(error => {
-          console.log(error)
-        })
+      enqueue(`nodes.${nodeName}`, json("PATCH", { x, y }))
     },
 
     updateNodeSize(nodeName: string, width: number, height: number) {
-      promiseChain = promiseChain
-        .then(() =>
-          fetch(`${editorModelUrl}?query=nodes.${nodeName}`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ width, height }),
-          })
-        )
-        .then(() => {})
-        .catch(error => {
-          console.log(error)
-        })
+      enqueue(`nodes.${nodeName}`, json("PATCH", { width, height }))
     },
 
     /** Output previewed inside an engine node (null = none). */
     setNodePreview(nodeName: string, port: string | null) {
-      promiseChain = promiseChain
-        .then(() =>
-          fetch(`${editorModelUrl}?query=nodes.${nodeName}`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ preview: port }),
-          })
-        )
-        .then(() => {})
-        .catch(error => {
-          console.log(error)
-        })
+      enqueue(`nodes.${nodeName}`, json("PATCH", { preview: port }))
     },
 
     /**
@@ -99,65 +95,23 @@ export function makeEditorModelUpdater(
      * override that was dropped.
      */
     setNodeDrawAs(nodeName: string, drawAs: Record<string, "line" | "reference"> | null) {
-      promiseChain = promiseChain
-        .then(() =>
-          fetch(
-            `${editorModelUrl}?query=nodes.${nodeName}.drawAs`,
-            drawAs
-              ? { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(drawAs) }
-              : { method: "DELETE" },
-          )
-        )
-        .then(() => {})
-        .catch(error => {
-          console.log(error)
-        })
+      enqueue(`nodes.${nodeName}.drawAs`, drawAs ? json("PUT", drawAs) : { method: "DELETE" })
     },
 
     /** Set a display title for an editor node (shown instead of its id). */
     setNodeLabel(nodeName: string, label: string) {
-      promiseChain = promiseChain
-        .then(() =>
-          fetch(`${editorModelUrl}?query=nodes.${nodeName}`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ label }),
-          })
-        )
-        .then(() => {})
-        .catch(error => {
-          console.log(error)
-        })
+      enqueue(`nodes.${nodeName}`, json("PATCH", { label }))
     },
 
     addEditorNode(nodeName: string, type: string, x: number, y: number) {
-      promiseChain = promiseChain
-        .then(() =>
-          fetch(`${editorModelUrl}?query=nodes.${nodeName}`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ type, x, y }),
-          })
-        )
-        .then(() => {})
-        .catch(error => {
-          console.log(error)
-        })
+      enqueue(`nodes.${nodeName}`, json("PUT", { type, x, y }))
     },
 
     removeNode(nodeName: string) {
-      promiseChain = promiseChain
-        .then(() =>
-          fetch(`${editorModelUrl}?query=nodes.${nodeName}`, {
-            method: "DELETE",
-          })
-        )
-        .then(() => {})
-        .catch(error => {
-          console.log(error)
-        })
+      enqueue(`nodes.${nodeName}`, { method: "DELETE" })
     },
 
+    /** Store an editor edge (replaces one with the same id). */
     addEditorEdge(
       edgeId: string,
       source: string,
@@ -166,46 +120,16 @@ export function makeEditorModelUpdater(
       targetHandle: string | null,
       waypoints: string[] = []
     ) {
-      promiseChain = promiseChain
-        .then(() =>
-          fetch(`${editorModelUrl}?query=editor_edges.${edgeId}`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              source,
-              sourceHandle,
-              target,
-              targetHandle,
-              waypoints,
-            }),
-          })
-        )
-        .then(() => {})
-        .catch(error => {
-          console.log(error)
-        })
+      enqueue(`editor_edges.${edgeId}`, json("PUT", { source, sourceHandle, target, targetHandle, waypoints }))
     },
 
     removeEditorEdge(edgeId: string) {
-      promiseChain = promiseChain
-        .then(() =>
-          fetch(`${editorModelUrl}?query=editor_edges.${edgeId}`, {
-            method: "DELETE",
-          })
-        )
-        .then(() => {})
-        .catch(error => {
-          console.log(error)
-        })
+      enqueue(`editor_edges.${edgeId}`, { method: "DELETE" })
     },
 
     async getNodeData(nodeId: string): Promise<Record<string, unknown>> {
       return (promiseChain = promiseChain
-        .then(() =>
-          fetch(`${editorModelUrl}?query=nodes.${nodeId}.data`, {
-            method: "GET",
-          })
-        )
+        .then(() => request(`nodes.${nodeId}.data`))
         .then(response => response.json())
         .catch(error => {
           console.error(error)
@@ -220,18 +144,7 @@ export function makeEditorModelUpdater(
       const sanitized = Object.fromEntries(
         Object.entries(data).map(([k, v]) => [k, v ?? null])
       )
-      promiseChain = promiseChain
-        .then(() =>
-          fetch(`${editorModelUrl}?query=nodes.${nodeId}.data`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(sanitized),
-          })
-        )
-        .then(() => {})
-        .catch(error => {
-          console.log(error)
-        })
+      enqueue(`nodes.${nodeId}.data`, json("PATCH", sanitized))
     },
 
     /**
@@ -240,21 +153,14 @@ export function makeEditorModelUpdater(
      * from one would stay stored.
      */
     replaceNodeData(nodeId: string, key: string, value: unknown) {
-      promiseChain = promiseChain
-        .then(() =>
-          fetch(`${editorModelUrl}?query=nodes.${nodeId}.data.${key}`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(value),
-          })
-        )
-        .then(() => {})
-        .catch(error => {
-          console.log(error)
-        })
+      enqueue(`nodes.${nodeId}.data.${key}`, json("PUT", value))
     },
 
-    editorModelUrl,
+    /** A request whose answer the caller reads (out of turn): `query` is the path in the model. */
+    request,
+
+    /** Whether this client may change the layout. */
+    writable,
   }
 }
 
