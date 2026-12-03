@@ -323,10 +323,21 @@ export const buildGraph = async (
 
     const shownNodes = [graphNode, ...nodes, ...inputNodes, ...outputNodes, ...editorNodes, ...shownWaypoints]
     // A layout that is not written is not changed in the view either: nothing
-    // moves or connects, and nothing is selected (a selection offers delete)
+    // moves or connects, and nothing is selected (a selection offers delete).
+    // Editor nodes are still operated (a trigger or a fader sends values through
+    // the endpoint), but React Flow gives a node that can be neither dragged nor
+    // selected no pointer events: they get them back
     return {
       nodes: layoutReadOnly
-        ? shownNodes.map(node => ({ ...node, draggable: false, connectable: false, selectable: false }))
+        ? shownNodes.map(node => ({
+            ...node,
+            draggable: false,
+            connectable: false,
+            selectable: false,
+            ...(node.id.startsWith("$editor:")
+              ? { style: { ...("style" in node ? node.style : undefined), pointerEvents: "all" as const } }
+              : {}),
+          }))
         : shownNodes,
       edges: layoutReadOnly ? allEdges.map(edge => ({ ...edge, selectable: false })) : allEdges,
       graphEndpoint,
